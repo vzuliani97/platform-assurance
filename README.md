@@ -50,6 +50,7 @@ never `PASS`. Output is JSON on stdout and optionally an HTML report with every 
 | Both drills on every push | GitHub Actions, PostgreSQL 18 service and client | 6/6 PASS, RTO 0.29 s; tampered copy refused ([run](https://github.com/vzuliani97/platform-assurance/actions/runs/47829742021)) |
 | Posture scan of the sandbox account | AWS us-east-2, read-only OIDC role | first run 7 PASS, 2 FAIL (one was no multi-region trail) ([run](https://github.com/vzuliani97/platform-assurance/actions/runs/47835328804)) |
 | Finding fixed through IaC | AWS | audit trail added to the bootstrap stack ([PR](https://github.com/vzuliani97/cloud-event-gateway/pull/7)); rescan 14 PASS, 1 FAIL (an owner action, tracked privately) ([run](https://github.com/vzuliani97/platform-assurance/actions/runs/47840205103)) |
+| False positive fixed in the tool | AWS | root has no password and no keys (centrally managed root), so root MFA is not a finding ([PR](https://github.com/vzuliani97/platform-assurance/pull/2)); MFA also added to the owner's sign-in; rescan **15 PASS, 0 FAIL** ([run](https://github.com/vzuliani97/platform-assurance/actions/runs/47845693668)) |
 | C-01 encryption drift on a private tagged bucket | AWS | PASS (SSE-KMS) → FAIL "drift: AES256, expected aws:kms" → PASS after restoring |
 | C-04 expired 1 GiB sandbox volume | AWS | found (unattached + expired, USD 0.08/month), dry run, deleted by exact ID |
 | C-02/C-03 restore through S3 with SSE-KMS | AWS S3 + PostgreSQL 18 on the runner | 6/6 PASS, RTO 1.05 s, data loss 0 s; corrupted copy refused |
