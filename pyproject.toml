@@ -1,0 +1,23 @@
+[project]
+name = "platform-assurance"
+version = "0.1.0"
+description = "Read-only AWS posture checks, cost inventory and verified PostgreSQL recovery (personal portfolio project)"
+requires-python = ">=3.13"
+license = "MIT"
+dependencies = ["boto3>=1.38"]
+
+[project.scripts]
+assure = "assure.cli:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "DTZ", "BLE"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S105", "S106", "S603", "S607", "S608", "E402", "I001"]

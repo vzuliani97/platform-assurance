@@ -1,0 +1,61 @@
+{
+  "schema": "evidence/v1",
+  "generated_utc": "2026-12-07T13:15:20Z",
+  "evidence": [
+    {
+      "id": "PA-001",
+      "control_id": "C-02",
+      "environment": "local PostgreSQL 16",
+      "timestamp_utc": "2026-12-07T13:15:20Z",
+      "command": "assure recovery --source-dsn \u2026/demo_src --restore-dsn \u2026/demo_dst",
+      "expected": "checksum verified; rows, FKs and totals match; data loss 0",
+      "observed": "6/6 PASS, RTO 0.19 s, data loss 0 s",
+      "status": "PASS",
+      "limitations": "Local restore, 200 synthetic invoices; not RDS."
+    },
+    {
+      "id": "PA-002",
+      "control_id": "C-03",
+      "environment": "local PostgreSQL 16",
+      "timestamp_utc": "2026-12-07T13:15:20Z",
+      "command": "assure recovery \u2026 --tamper",
+      "expected": "restore refused; target untouched",
+      "observed": "FAIL RECOVERY-INTEGRITY: checksum does not match the trusted manifest; restore skipped",
+      "status": "PASS",
+      "limitations": "Corruption simulated by appending bytes."
+    },
+    {
+      "id": "PA-003",
+      "control_id": "C-01",
+      "environment": "moto",
+      "timestamp_utc": "2026-12-07T13:15:20Z",
+      "command": "pytest tests/test_security.py",
+      "expected": "PASS/FAIL per control; API failure is UNKNOWN; HTML escaped",
+      "observed": "8 tests pass",
+      "status": "PASS",
+      "limitations": "Not yet run against a real account."
+    },
+    {
+      "id": "PA-004",
+      "control_id": "C-04",
+      "environment": "moto",
+      "timestamp_utc": "2026-12-07T13:15:20Z",
+      "command": "pytest tests/test_resources.py",
+      "expected": "idle EBS/EIP and expired tags found with cost; delete guards hold",
+      "observed": "4 tests pass",
+      "status": "PASS",
+      "limitations": "Not yet run against a real account; prices from a dated table."
+    },
+    {
+      "id": "PA-005",
+      "control_id": "C-01",
+      "environment": "aws",
+      "timestamp_utc": null,
+      "command": "assure security --region us-east-2",
+      "expected": "report on the sandbox account",
+      "observed": "not run",
+      "status": "NOT_RUN",
+      "limitations": "Needs a read-only session in the sandbox account."
+    }
+  ]
+}

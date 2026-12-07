@@ -1,0 +1,4 @@
+boto3>=1.38
+moto[s3,ec2,iam,kms,cloudtrail]>=5.1
+pytest>=8.3
+ruff>=0.12
