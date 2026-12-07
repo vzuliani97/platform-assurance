@@ -48,10 +48,24 @@ never `PASS`. Output is JSON on stdout and optionally an HTML report with every 
 | Verified restore of 200 synthetic invoices | local PostgreSQL 16 | 6/6 PASS, RTO 0.19 s, data loss 0 s |
 | Corrupted copy (`--tamper`) | local PostgreSQL 16 | restore refused: checksum mismatch, target untouched |
 | Both drills on every push | GitHub Actions, PostgreSQL 18 service and client | 6/6 PASS, RTO 0.29 s; tampered copy refused ([run](https://github.com/vzuliani97/platform-assurance/actions/runs/47829742021)) |
-| Security and resources commands | moto (19 tests in total) | pass; not yet run against a real account |
+| Posture scan of the sandbox account | AWS us-east-2, read-only OIDC role | 7 PASS, 2 FAIL (findings, see the run) ([run](https://github.com/vzuliani97/platform-assurance/actions/runs/47834459361)) |
+| C-01 encryption drift on a private tagged bucket | AWS | PASS (SSE-KMS) → FAIL "drift: AES256, expected aws:kms" → PASS after restoring |
+| C-04 expired 1 GiB sandbox volume | AWS | found (unattached + expired, USD 0.08/month), dry run, deleted by exact ID |
+| C-02/C-03 restore through S3 with SSE-KMS | AWS S3 + PostgreSQL 18 on the runner | 6/6 PASS, RTO 1.05 s, data loss 0 s; corrupted copy refused |
+| Fixture cleanup | AWS | 0 residual fixtures |
+| Unit and integration tests | moto and PostgreSQL | 22 tests |
 
 Use a `pg_dump`/`pg_restore` of the same major version as the server: a newer dump can contain settings an
 older server rejects (CI hit this with a 18 client and a 16 server). A local PostgreSQL restore is not an RDS restore, and a 200-invoice dataset says nothing about large databases.
+
+## The AWS drill
+
+`.github/workflows/aws-drill.yml` runs everything above against the sandbox account: manual dispatch, protected
+`aws-sandbox` environment with a required reviewer, OIDC into `portfolio-github-assurance` (defined in the
+[bootstrap stack](https://github.com/vzuliani97/cloud-event-gateway/blob/main/bootstrap/portfolio-bootstrap.yaml)).
+That role is `SecurityAudit` plus four narrow writes: a `pa-drift-*` bucket, backups under `assurance/`, and one
+EBS volume that can only be created with the sandbox tags and deleted while it still has them. Reports are
+published with `--redact`, which replaces account IDs, and an `always()` cleanup fails the run on any leftover.
 
 ## Run it
 
