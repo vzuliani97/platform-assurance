@@ -66,7 +66,7 @@
       "expected": "report on the sandbox account",
       "observed": "7 PASS, 2 FAIL, 0 UNKNOWN",
       "status": "PASS",
-      "limitations": "One account and region; the 2 FAILs are findings, not drill failures."
+      "limitations": "One account and region; the FAILs are findings, not drill failures."
     },
     {
       "id": "PA-007",
@@ -130,9 +130,9 @@
       "timestamp_utc": "2026-12-07T14:45:00Z",
       "command": "aws-drill.yml runs 47835328804 (before) and 47840205103 (after cloud-event-gateway PR #7)",
       "expected": "CLOUDTRAIL FAIL before the IaC change, PASS after",
-      "observed": "before: FAIL no logging multi-region trail; after: CLOUDTRAIL PASS, posture 14 PASS / 1 FAIL (IAM-ROOT-MFA)",
+      "observed": "before: FAIL no logging multi-region trail; after: CLOUDTRAIL PASS, posture 14 PASS / 1 FAIL",
       "status": "PASS",
-      "limitations": "Root MFA must be enabled by the account owner; it is not automated on purpose."
+      "limitations": "The remaining FAIL is an account-owner action and is not automated on purpose."
     }
   ]
 }
