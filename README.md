@@ -1,0 +1,72 @@
+# Platform Assurance
+
+[![ci](https://github.com/vzuliani97/platform-assurance/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/vzuliani97/platform-assurance/actions/workflows/ci.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/vzuliani97/platform-assurance/badge)](https://scorecard.dev/viewer/?uri=github.com/vzuliani97/platform-assurance)
+
+A small Python CLI that answers three operational questions with evidence instead of opinions. Personal
+portfolio project; it complements Prowler and Security Hub rather than replacing them.
+
+| Command | Question | Writes anything? |
+|---|---|---|
+| `assure security` | Are the few controls my sandbox depends on in place? | No |
+| `assure resources` | What is idle or expired, and what does it cost? | Only `--delete-volume ID --confirm` |
+| `assure recovery` | Can I restore this database, and is the copy correct? | Only the restore target (never the source) |
+
+Every result is `PASS`, `FAIL`, `UNKNOWN` or `NA` with a reason. A failed or denied API call is `UNKNOWN`,
+never `PASS`. Output is JSON on stdout and optionally an HTML report with every value escaped.
+
+## What each command checks
+
+**security** (read-only; one account and region; optional `--tag Key=Value` filter)
+- S3: all four Block Public Access settings, default encryption (and whether a customer key is used), TLS-only
+  bucket policy.
+- Security groups: ingress from `0.0.0.0/0` or `::/0` beyond ports 80/443.
+- IAM credential report: root access keys and MFA, console users without MFA, active keys older than 90 days.
+  Names are reduced to counts unless `--show-users` is passed.
+- CloudTrail: a multi-region trail that is logging.
+
+**resources** (read-only unless asked)
+- Unattached EBS volumes and Elastic IPs that are not associated, with an estimated monthly cost.
+- Anything whose `ExpiresAt` tag is in the past.
+- The price table, its source and the date it was checked are in `src/assure/resources.py` and in every
+  report. Estimates are avoidable cost, not realized savings.
+- `--delete-volume ID` deletes one exact volume, only if it is unattached and tagged
+  `Environment=portfolio-sandbox`. Dry run unless `--confirm`.
+
+**recovery** (PostgreSQL)
+1. Records the source checkpoint (row counts, newest invoice) and makes a `pg_dump` with a SHA-256 manifest.
+2. Optionally round-trips the dump through S3 with SSE-KMS, so the restore uses the stored copy.
+3. Verifies the copy against the manifest. **A mismatch stops the restore**; the target is not touched.
+4. Restores into a different database (refuses the source) and checks row counts, foreign keys and the
+   invariant *invoice total = sum of its lines*.
+5. Reports RTO (recovery start to validation done) and data loss against the checkpoint.
+
+## Results
+
+| Check | Where | Result |
+|---|---|---|
+| Verified restore of 200 synthetic invoices | local PostgreSQL 16 | 6/6 PASS, RTO 0.19 s, data loss 0 s |
+| Corrupted copy (`--tamper`) | local PostgreSQL 16 | restore refused: checksum mismatch, target untouched |
+| Both drills on every push | GitHub Actions with a PostgreSQL 16 service | see the job summary |
+| Security and resources commands | moto (19 tests in total) | pass; not yet run against a real account |
+
+A local PostgreSQL restore is not an RDS restore, and a 200-invoice dataset says nothing about large databases.
+
+## Run it
+
+```bash
+pip install --require-hashes -r requirements/dev.txt
+PYTHONPATH=src pytest -q                        # PG tests need PG_ADMIN_DSN or skip
+PYTHONPATH=src python -m assure.cli security  --region us-east-2 --html security.html
+PYTHONPATH=src python -m assure.cli resources --region us-east-2
+PYTHONPATH=src python -m assure.cli recovery  --source-dsn postgresql://…/billing \
+    --restore-dsn postgresql://…/billing_restore --bucket my-backups --kms-key alias/backups
+```
+
+Use a read-only role for `security` and `resources` (AWS `SecurityAudit` plus `ViewOnlyAccess` covers them).
+
+## Decisions
+- [ADR 0001](docs/adr/0001-unknown-is-not-pass.md): errors are UNKNOWN, never PASS.
+- [ADR 0002](docs/adr/0002-trusted-manifest-before-restore.md): verify against a trusted manifest before restoring.
+
+AI-assisted implementation (Claude); reviewed and run by the author. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
