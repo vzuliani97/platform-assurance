@@ -47,10 +47,11 @@ never `PASS`. Output is JSON on stdout and optionally an HTML report with every 
 |---|---|---|
 | Verified restore of 200 synthetic invoices | local PostgreSQL 16 | 6/6 PASS, RTO 0.19 s, data loss 0 s |
 | Corrupted copy (`--tamper`) | local PostgreSQL 16 | restore refused: checksum mismatch, target untouched |
-| Both drills on every push | GitHub Actions with a PostgreSQL 16 service | see the job summary |
+| Both drills on every push | GitHub Actions, PostgreSQL 18 service and client | see the job summary |
 | Security and resources commands | moto (19 tests in total) | pass; not yet run against a real account |
 
-A local PostgreSQL restore is not an RDS restore, and a 200-invoice dataset says nothing about large databases.
+Use a `pg_dump`/`pg_restore` of the same major version as the server: a newer dump can contain settings an
+older server rejects (CI hit this with a 18 client and a 16 server). A local PostgreSQL restore is not an RDS restore, and a 200-invoice dataset says nothing about large databases.
 
 ## Run it
 
