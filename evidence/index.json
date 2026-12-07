@@ -25,6 +25,17 @@
       "limitations": "Corruption simulated by appending bytes."
     },
     {
+      "id": "PA-006",
+      "control_id": "C-02",
+      "environment": "GitHub Actions, PostgreSQL 18 service",
+      "timestamp_utc": "2026-12-07T13:22:46Z",
+      "command": "ci.yml recovery drill (run 47829742021)",
+      "expected": "verified restore PASS; tampered copy refused",
+      "observed": "6/6 PASS, RTO 0.29 s, data loss 0.0 s; tampered copy: checksum mismatch, restore skipped",
+      "status": "PASS",
+      "limitations": "Service container on the runner; synthetic data."
+    },
+    {
       "id": "PA-003",
       "control_id": "C-01",
       "environment": "moto",
