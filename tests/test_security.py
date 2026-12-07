@@ -149,3 +149,36 @@ def test_require_kms_reports_sse_s3_as_drift_and_kms_as_pass():
     assert status(False).status == PASS  # encrypted, so not a failure by default
     drift = status(True)
     assert drift.status == FAIL and "drift" in drift.reason
+
+
+class FakeIam:
+    def __init__(self, root_row: str):
+        header = (
+            "user,arn,user_creation_time,password_enabled,password_last_used,password_last_changed,"
+            "password_next_rotation,mfa_active,access_key_1_active,access_key_1_last_rotated,"
+            "access_key_2_active,access_key_2_last_rotated"
+        )
+        self.content = f"{header}\n{root_row}\n".encode()
+
+    def generate_credential_report(self):
+        return {"State": "COMPLETE"}
+
+    def get_credential_report(self):
+        return {"Content": self.content}
+
+
+def _root_mfa(row):
+    return {r.control: r for r in security.credential_report_controls(FakeIam(row), False)}["IAM-ROOT-MFA"]
+
+
+def test_root_without_password_or_keys_is_locked_not_a_finding():
+    # What a real account with centrally managed root access returned: no password, no keys, no MFA.
+    locked = _root_mfa("<root_account>,arn:aws:iam::123456789012:root,x,false,N/A,N/A,N/A,false,false,N/A,false,N/A")
+    assert locked.status == PASS and "no password" in locked.reason
+
+
+def test_classic_root_without_mfa_still_fails():
+    row = "<root_account>,arn:aws:iam::123456789012:root,x,not_supported,N/A,N/A,N/A,false,false,N/A,false,N/A"
+    assert _root_mfa(row).status == FAIL
+    keyed = "<root_account>,arn:aws:iam::123456789012:root,x,false,N/A,N/A,N/A,false,true,N/A,false,N/A"
+    assert _root_mfa(keyed).status == FAIL  # keys can be used without a password
