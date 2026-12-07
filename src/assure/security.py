@@ -32,7 +32,7 @@ def _tags_match(tags: list[dict[str, str]], wanted: dict[str, str]) -> bool:
     return all(have.get(k) == v for k, v in wanted.items())
 
 
-def s3_controls(s3: Any, tag_filter: dict[str, str]) -> list[Result]:
+def s3_controls(s3: Any, tag_filter: dict[str, str], require_kms: bool = False) -> list[Result]:
     results: list[Result] = []
     try:
         buckets = s3.list_buckets().get("Buckets", [])
@@ -69,12 +69,15 @@ def s3_controls(s3: Any, tag_filter: dict[str, str]) -> list[Result]:
             rules = s3.get_bucket_encryption(Bucket=name)["ServerSideEncryptionConfiguration"]["Rules"]
             algo = rules[0]["ApplyServerSideEncryptionByDefault"]["SSEAlgorithm"]
             key = rules[0]["ApplyServerSideEncryptionByDefault"].get("KMSMasterKeyID")
+            # With require_kms the desired state is SSE-KMS: SSE-S3 still encrypts, but it is drift.
+            drift = require_kms and not algo.startswith("aws:kms")
             results.append(
                 Result(
                     "S3-ENCRYPTION",
                     name,
-                    PASS,
-                    f"default {algo}" + (" with a customer key" if key else ""),
+                    FAIL if drift else PASS,
+                    (f"drift: default {algo}, expected aws:kms" if drift else f"default {algo}")
+                    + (" with a customer key" if key else ""),
                     {"algorithm": algo, "customer_key": bool(key)},
                 )
             )
@@ -220,9 +223,11 @@ def cloudtrail_controls(ct: Any) -> list[Result]:
     return [Result("CLOUDTRAIL", "account", FAIL, "no logging multi-region trail (90-day event history only)")]
 
 
-def run(session: Any, region: str, tag_filter: dict[str, str], show_users: bool = False) -> Report:
-    report = Report("assure security", {"region": region, "tags": tag_filter})
-    report.add(*s3_controls(session.client("s3", region_name=region), tag_filter))
+def run(
+    session: Any, region: str, tag_filter: dict[str, str], show_users: bool = False, require_kms: bool = False
+) -> Report:
+    report = Report("assure security", {"region": region, "tags": tag_filter, "require_kms": require_kms})
+    report.add(*s3_controls(session.client("s3", region_name=region), tag_filter, require_kms))
     report.add(*security_group_controls(session.client("ec2", region_name=region), tag_filter))
     report.add(*credential_report_controls(session.client("iam"), show_users))
     report.add(*cloudtrail_controls(session.client("cloudtrail", region_name=region)))

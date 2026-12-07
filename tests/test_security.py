@@ -125,3 +125,27 @@ def test_full_run_and_escaped_html():
     assert report.summary()[PASS] + report.summary()[FAIL] + report.summary()[NA] > 0
     report.results[0].reason = "<script>alert(1)</script>"
     assert "<script>" not in report.to_html()
+
+
+@mock_aws
+def test_require_kms_reports_sse_s3_as_drift_and_kms_as_pass():
+    s3 = boto3.client("s3", region_name="us-east-1")
+    s3.create_bucket(Bucket="fixture")
+
+    def put(algo):
+        s3.put_bucket_encryption(
+            Bucket="fixture",
+            ServerSideEncryptionConfiguration={
+                "Rules": [{"ApplyServerSideEncryptionByDefault": {"SSEAlgorithm": algo}}]
+            },
+        )
+
+    def status(require_kms):
+        return {r.control: r for r in security.s3_controls(s3, {}, require_kms)}["S3-ENCRYPTION"]
+
+    put("aws:kms")
+    assert status(True).status == PASS
+    put("AES256")
+    assert status(False).status == PASS  # encrypted, so not a failure by default
+    drift = status(True)
+    assert drift.status == FAIL and "drift" in drift.reason

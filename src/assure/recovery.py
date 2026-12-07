@@ -77,9 +77,11 @@ def backup(source_dsn: str, workdir: Path) -> tuple[Path, dict[str, Any]]:
     return dump, manifest
 
 
-def upload_and_fetch(s3: Any, bucket: str, kms_key: str | None, dump: Path, manifest: dict[str, Any]) -> Path:
+def upload_and_fetch(
+    s3: Any, bucket: str, kms_key: str | None, dump: Path, manifest: dict[str, Any], prefix: str = "backups/"
+) -> Path:
     """Round-trip through S3 so the restore uses the stored copy, not the local file."""
-    key = f"backups/{manifest['backup_id']}"
+    key = f"{prefix}{manifest['backup_id']}"
     extra = {"ServerSideEncryption": "aws:kms", **({"SSEKMSKeyId": kms_key} if kms_key else {})}
     s3.upload_file(str(dump), bucket, f"{key}.dump", ExtraArgs=extra)
     s3.put_object(Bucket=bucket, Key=f"{key}.manifest.json", Body=json.dumps(manifest).encode(), **extra)
@@ -159,11 +161,12 @@ def run(
     bucket: str | None = None,
     kms_key: str | None = None,
     tamper: bool = False,
+    prefix: str = "backups/",
 ) -> Report:
     dump, manifest = backup(source_dsn, workdir)
     started = time.monotonic()  # recovery starts when we go back to the stored copy
     if s3 is not None and bucket:
-        dump = upload_and_fetch(s3, bucket, kms_key, dump, manifest)
+        dump = upload_and_fetch(s3, bucket, kms_key, dump, manifest, prefix)
     if tamper:  # game-day switch: corrupt the copy to prove the restore refuses it
         with dump.open("ab") as fh:
             fh.write(b"\0corrupted")
