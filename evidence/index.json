@@ -133,6 +133,17 @@
       "observed": "before: FAIL no logging multi-region trail; after: CLOUDTRAIL PASS, posture 14 PASS / 1 FAIL",
       "status": "PASS",
       "limitations": "The remaining FAIL is an account-owner action and is not automated on purpose."
+    },
+    {
+      "id": "PA-013",
+      "control_id": "C-01",
+      "environment": "aws us-east-2 sandbox",
+      "timestamp_utc": "2026-12-07T15:05:00Z",
+      "command": "aws-drill.yml run 47845693668 after platform-assurance PR #2",
+      "expected": "no FAIL once the root check reads password_enabled=false and no keys as locked",
+      "observed": "posture 15 PASS, 0 FAIL; drills PASS; 0 residual fixtures",
+      "status": "PASS",
+      "limitations": "The earlier FAIL was a false positive of this tool, found on real data and kept as a regression test."
     }
   ]
 }
