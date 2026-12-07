@@ -47,7 +47,7 @@ never `PASS`. Output is JSON on stdout and optionally an HTML report with every 
 |---|---|---|
 | Verified restore of 200 synthetic invoices | local PostgreSQL 16 | 6/6 PASS, RTO 0.19 s, data loss 0 s |
 | Corrupted copy (`--tamper`) | local PostgreSQL 16 | restore refused: checksum mismatch, target untouched |
-| Both drills on every push | GitHub Actions, PostgreSQL 18 service and client | see the job summary |
+| Both drills on every push | GitHub Actions, PostgreSQL 18 service and client | 6/6 PASS, RTO 0.29 s; tampered copy refused ([run](https://github.com/vzuliani97/platform-assurance/actions/runs/47829742021)) |
 | Security and resources commands | moto (19 tests in total) | pass; not yet run against a real account |
 
 Use a `pg_dump`/`pg_restore` of the same major version as the server: a newer dump can contain settings an
