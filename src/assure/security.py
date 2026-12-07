@@ -162,9 +162,15 @@ def credential_report_controls(iam: Any, show_users: bool, now: dt.datetime | No
             )
         )
         mfa = root.get("mfa_active") == "true"
-        results.append(
-            Result("IAM-ROOT-MFA", "root", PASS if mfa else FAIL, "MFA on root" if mfa else "root without MFA")
-        )
+        # A classic root reports password_enabled "not_supported". "false" means the root password was removed
+        # (centrally managed root access); with no keys either, nobody can sign in as root, so MFA has nothing to guard.
+        locked = root.get("password_enabled") == "false" and not keys
+        if mfa:
+            results.append(Result("IAM-ROOT-MFA", "root", PASS, "MFA on root"))
+        elif locked:
+            results.append(Result("IAM-ROOT-MFA", "root", PASS, "root has no password and no access keys"))
+        else:
+            results.append(Result("IAM-ROOT-MFA", "root", FAIL, "root can sign in without MFA"))
     no_mfa, old_keys = [], []
     for r in rows:
         if r["user"] == "<root_account>":
