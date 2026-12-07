@@ -122,6 +122,17 @@
       "observed": "residual fixtures: 0",
       "status": "PASS",
       "limitations": "Checks this run's fixtures only."
+    },
+    {
+      "id": "PA-012",
+      "control_id": "C-01",
+      "environment": "aws us-east-2 sandbox",
+      "timestamp_utc": "2026-12-07T14:45:00Z",
+      "command": "aws-drill.yml runs 47835328804 (before) and 47840205103 (after cloud-event-gateway PR #7)",
+      "expected": "CLOUDTRAIL FAIL before the IaC change, PASS after",
+      "observed": "before: FAIL no logging multi-region trail; after: CLOUDTRAIL PASS, posture 14 PASS / 1 FAIL (IAM-ROOT-MFA)",
+      "status": "PASS",
+      "limitations": "Root MFA must be enabled by the account owner; it is not automated on purpose."
     }
   ]
 }
