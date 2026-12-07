@@ -61,6 +61,7 @@ jobs:
       - name: "C-01: encryption drift on a private fixture bucket"
         run: |
           bucket="pa-drift-$RUN"
+          export BUCKET="$bucket"  # this step's python reads it; GITHUB_ENV is for the later steps
           echo "BUCKET=$bucket" >> "$GITHUB_ENV"
           aws s3api create-bucket --bucket "$bucket" \
             --create-bucket-configuration "LocationConstraint=$AWS_REGION" > /dev/null
@@ -97,6 +98,7 @@ jobs:
           tags="$tags,{Key=Owner,Value=vzuliani97},{Key=RunId,Value=$RUN},{Key=ExpiresAt,Value=2026-01-01}"
           vol=$(aws ec2 create-volume --availability-zone "${AWS_REGION}a" --size 1 --volume-type gp3 \
             --tag-specifications "ResourceType=volume,Tags=[$tags]" --query VolumeId --output text)
+          export VOLUME="$vol"
           echo "VOLUME=$vol" >> "$GITHUB_ENV"
           aws ec2 wait volume-available --volume-ids "$vol"
           python -m assure.cli resources --region "$AWS_REGION" --redact --html reports/resources.html \
