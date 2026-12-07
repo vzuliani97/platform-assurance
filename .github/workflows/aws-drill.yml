@@ -1,0 +1,178 @@
+name: aws-drill
+
+# Runs the three commands against the real sandbox account. Manual only, and only in the protected
+# aws-sandbox environment, whose OIDC role (portfolio-github-assurance) is read-only apart from the
+# fixtures below. Every fixture carries the sandbox tags and is removed in the cleanup step.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aws-drill
+  cancel-in-progress: false
+
+jobs:
+  drill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: aws-sandbox
+    permissions:
+      contents: read
+      id-token: write
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      RUN: ${{ github.run_id }}-${{ github.run_attempt }}
+      PG_ADMIN_DSN: postgresql://postgres:postgres@localhost:5432/postgres
+      PYTHONPATH: src
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.13" }
+      - name: PostgreSQL client (must match the server major)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+          ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
+      - run: pip install --require-hashes -r requirements/dev.txt
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_ASSURANCE_ROLE_ARN }}
+          role-session-name: platform-assurance-${{ github.run_id }}
+          aws-region: ${{ vars.AWS_REGION }}
+          mask-aws-account-id: true
+      - run: mkdir -p reports
+
+      - name: Posture scan of the sandbox account (read-only)
+        run: |
+          python -m assure.cli security --region "$AWS_REGION" --redact --html reports/security.html \
+            > reports/security.json || true  # a FAIL here is a finding to report, not a broken drill
+
+      - name: "C-01: encryption drift on a private fixture bucket"
+        run: |
+          bucket="pa-drift-$RUN"
+          echo "BUCKET=$bucket" >> "$GITHUB_ENV"
+          aws s3api create-bucket --bucket "$bucket" \
+            --create-bucket-configuration "LocationConstraint=$AWS_REGION" > /dev/null
+          aws s3api put-public-access-block --bucket "$bucket" --public-access-block-configuration \
+            BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+          tags="{Key=Project,Value=platform-assurance},{Key=Environment,Value=portfolio-sandbox}"
+          tags="$tags,{Key=Owner,Value=vzuliani97},{Key=RunId,Value=$RUN}"
+          aws s3api put-bucket-tagging --bucket "$bucket" \
+            --tagging "TagSet=[$tags,{Key=ExpiresAt,Value=$(date -u -d '+1 day' +%F)}]"
+          policy=$(BUCKET_NAME="$bucket" python -c 'import json, os; b = os.environ["BUCKET_NAME"]; print(json.dumps({"Version": "2012-10-17", "Statement": [{"Sid": "TlsOnly", "Effect": "Deny", "Principal": "*", "Action": "s3:*", "Resource": [f"arn:aws:s3:::{b}", f"arn:aws:s3:::{b}/*"], "Condition": {"Bool": {"aws:SecureTransport": "false"}}}]}))')
+          aws s3api put-bucket-policy --bucket "$bucket" --policy "$policy"
+          enc() { aws s3api put-bucket-encryption --bucket "$bucket" --server-side-encryption-configuration \
+            "{\"Rules\":[{\"ApplyServerSideEncryptionByDefault\":{\"SSEAlgorithm\":\"$1\"}}]}"; }
+          scan() { python -m assure.cli security --region "$AWS_REGION" --tag "RunId=$RUN" --require-kms --redact \
+            > "reports/drift-$1.json" || true; }
+          enc aws:kms; scan before
+          enc AES256; scan drifted
+          enc aws:kms; scan restored
+          python - <<'PY'
+          import json, os
+          b = os.environ["BUCKET"]
+          def st(stage):
+              res = json.load(open(f"reports/drift-{stage}.json"))["results"]
+              return {r["control"]: r["status"] for r in res if r["resource"] == b}
+          before, drifted, restored = st("before"), st("drifted"), st("restored")
+          print(before, drifted, restored, sep="\n")
+          assert before == restored == {"S3-BPA": "PASS", "S3-ENCRYPTION": "PASS", "S3-TLS-ONLY": "PASS"}
+          assert drifted["S3-ENCRYPTION"] == "FAIL" and drifted["S3-BPA"] == "PASS"
+          PY
+
+      - name: "C-04: find and delete one expired sandbox volume by exact ID"
+        run: |
+          tags="{Key=Project,Value=platform-assurance},{Key=Environment,Value=portfolio-sandbox}"
+          tags="$tags,{Key=Owner,Value=vzuliani97},{Key=RunId,Value=$RUN},{Key=ExpiresAt,Value=2026-01-01}"
+          vol=$(aws ec2 create-volume --availability-zone "${AWS_REGION}a" --size 1 --volume-type gp3 \
+            --tag-specifications "ResourceType=volume,Tags=[$tags]" --query VolumeId --output text)
+          echo "VOLUME=$vol" >> "$GITHUB_ENV"
+          aws ec2 wait volume-available --volume-ids "$vol"
+          python -m assure.cli resources --region "$AWS_REGION" --redact --html reports/resources.html \
+            > reports/resources.json || true
+          python -m assure.cli resources --region "$AWS_REGION" --delete-volume "$vol" --redact | tee reports/delete-dry-run.txt
+          python -m assure.cli resources --region "$AWS_REGION" --delete-volume "$vol" --confirm --redact | tee reports/delete.txt
+          aws ec2 wait volume-deleted --volume-ids "$vol"
+          python - <<'PY'
+          import json, os
+          vol = os.environ["VOLUME"]
+          rep = json.load(open("reports/resources.json"))
+          hits = {r["control"]: r["status"] for r in rep["results"] if r["resource"] == vol}
+          print(hits, rep["scope"].get("estimated_avoidable_usd_month"))
+          assert hits.get("EBS-UNATTACHED") == "FAIL" and hits.get("EXPIRED") == "FAIL", hits
+          PY
+
+      - name: "C-02/C-03: verified restore through S3 (SSE-KMS), then a corrupted copy"
+        env:
+          BUCKET_STATE: ${{ vars.ARTIFACT_BUCKET }}
+        run: |
+          for d in drill_src drill_dst; do psql "$PG_ADMIN_DSN" -qc "CREATE DATABASE $d"; done
+          base="${PG_ADMIN_DSN%/*}"
+          psql "$base/drill_src" -q -f fixtures/billing_seed.sql
+          common=(--source-dsn "$base/drill_src" --restore-dsn "$base/drill_dst" --workdir /tmp/bk
+                  --bucket "$BUCKET_STATE" --kms-key alias/aws/s3 --region "$AWS_REGION"
+                  --prefix "assurance/$RUN/" --redact)
+          python -m assure.cli recovery "${common[@]}" --html reports/recovery.html > reports/recovery.json
+          if python -m assure.cli recovery "${common[@]}" --tamper > reports/recovery-tamper.json; then
+            echo "::error::a corrupted backup was accepted"; exit 1
+          fi
+
+      - name: Cleanup (fixtures and backups of this run only)
+        if: always()
+        env:
+          BUCKET_STATE: ${{ vars.ARTIFACT_BUCKET }}
+        run: |
+          if [ -n "${BUCKET:-}" ]; then aws s3api delete-bucket --bucket "$BUCKET" 2>/dev/null || true; fi
+          if [ -n "${VOLUME:-}" ]; then
+            aws ec2 delete-volume --volume-id "$VOLUME" 2>/dev/null || true
+          fi
+          aws s3 rm "s3://$BUCKET_STATE/assurance/$RUN/" --recursive --quiet || true
+          left=0
+          if [ -n "${BUCKET:-}" ] && aws s3api head-bucket --bucket "$BUCKET" 2>/dev/null; then left=1; fi
+          if [ -n "${VOLUME:-}" ] && aws ec2 describe-volumes --volume-ids "$VOLUME" \
+               --query 'Volumes[?State!=`deleted`]' --output text 2>/dev/null | grep -q .; then left=1; fi
+          echo "residual fixtures: $left" | tee reports/cleanup.txt
+          test "$left" = 0
+
+      - name: Summary
+        if: always()
+        run: |
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, os
+          def load(p):
+              try:
+                  return json.load(open(p))
+              except Exception:
+                  return None
+          print("### AWS drill (sandbox account, region " + os.environ["AWS_REGION"] + ")")
+          if s := load("reports/security.json"):
+              print(f"- posture scan: {s['summary']}")
+          for stage in ("before", "drifted", "restored"):
+              if d := load(f"reports/drift-{stage}.json"):
+                  enc = [r for r in d["results"] if r["control"] == "S3-ENCRYPTION"]
+                  print(f"- drift fixture {stage}: " + "; ".join(f"{r['status']} ({r['reason']})" for r in enc))
+          if r := load("reports/resources.json"):
+              print(f"- resources: {r['summary']}, estimated avoidable USD/month {r['scope'].get('estimated_avoidable_usd_month')}")
+          if ok := load("reports/recovery.json"):
+              print(f"- restore via S3 SSE-KMS: {ok['summary']}, RTO {ok['scope']['rto_seconds']} s, data loss {ok['scope']['data_loss_seconds_vs_checkpoint']} s")
+          if bad := load("reports/recovery-tamper.json"):
+              print(f"- corrupted copy: {bad['results'][0]['reason']}")
+          PY
+          cat reports/cleanup.txt >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: aws-drill-reports
+          path: reports/
+          retention-days: 30
