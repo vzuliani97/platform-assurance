@@ -159,10 +159,8 @@ jobs:
                   return None
           print("### AWS drill (sandbox account, region " + os.environ["AWS_REGION"] + ")")
           if s := load("reports/security.json"):
-              print(f"- posture scan: {s['summary']}")
-              for r in s["results"]:
-                  if r["status"] in ("FAIL", "UNKNOWN"):
-                      print(f"  - {r['status']} {r['control']}: {r['reason']}")
+              # Counts only: the findings describe weaknesses of a real account, so they stay out of public logs.
+              print(f"- posture scan: {s['summary']} (details kept out of the public run)")
           for stage in ("before", "drifted", "restored"):
               if d := load(f"reports/drift-{stage}.json"):
                   enc = [r for r in d["results"] if r["control"] == "S3-ENCRYPTION"]
@@ -179,5 +177,7 @@ jobs:
         if: always()
         with:
           name: aws-drill-reports
-          path: reports/
+          path: |
+            reports/
+            !reports/security.*
           retention-days: 30
