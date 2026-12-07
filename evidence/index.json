@@ -60,13 +60,68 @@
     {
       "id": "PA-005",
       "control_id": "C-01",
-      "environment": "aws",
-      "timestamp_utc": null,
-      "command": "assure security --region us-east-2",
+      "environment": "aws us-east-2 sandbox",
+      "timestamp_utc": "2026-12-07T13:58:00Z",
+      "command": "aws-drill.yml run 47834459361: assure security --redact",
       "expected": "report on the sandbox account",
-      "observed": "not run",
-      "status": "NOT_RUN",
-      "limitations": "Needs a read-only session in the sandbox account."
+      "observed": "7 PASS, 2 FAIL, 0 UNKNOWN",
+      "status": "PASS",
+      "limitations": "One account and region; the 2 FAILs are findings, not drill failures."
+    },
+    {
+      "id": "PA-007",
+      "control_id": "C-01",
+      "environment": "aws us-east-2 sandbox",
+      "timestamp_utc": "2026-12-07T13:58:00Z",
+      "command": "aws-drill.yml: fixture bucket scanned with --require-kms before/drifted/restored",
+      "expected": "PASS, FAIL (drift), PASS",
+      "observed": "PASS (aws:kms); FAIL drift: default AES256, expected aws:kms; PASS (aws:kms)",
+      "status": "PASS",
+      "limitations": "Drift made and restored by API calls in the run, not by an IaC change."
+    },
+    {
+      "id": "PA-008",
+      "control_id": "C-04",
+      "environment": "aws us-east-2 sandbox",
+      "timestamp_utc": "2026-12-07T13:58:00Z",
+      "command": "aws-drill.yml: assure resources; --delete-volume ID; --delete-volume ID --confirm",
+      "expected": "volume found unattached and expired; dry run; deleted by exact ID",
+      "observed": "EBS-UNATTACHED FAIL, EXPIRED FAIL, USD 0.08/month; dry run; deleted",
+      "status": "PASS",
+      "limitations": "Estimate from a dated price table, avoidable cost, not realized savings."
+    },
+    {
+      "id": "PA-009",
+      "control_id": "C-02",
+      "environment": "aws S3 (SSE-KMS, aws/s3 key) + PostgreSQL 18 on the runner",
+      "timestamp_utc": "2026-12-07T13:58:00Z",
+      "command": "aws-drill.yml: assure recovery --bucket \u2026 --kms-key alias/aws/s3",
+      "expected": "restore from the S3 copy verified",
+      "observed": "6/6 PASS, RTO 1.05 s, data loss 0 s",
+      "status": "PASS",
+      "limitations": "Database on the runner, not RDS."
+    },
+    {
+      "id": "PA-010",
+      "control_id": "C-03",
+      "environment": "aws S3 + PostgreSQL 18",
+      "timestamp_utc": "2026-12-07T13:58:00Z",
+      "command": "aws-drill.yml: assure recovery \u2026 --tamper",
+      "expected": "restore refused",
+      "observed": "checksum does not match the trusted manifest; restore skipped",
+      "status": "PASS",
+      "limitations": "Corruption simulated by appending bytes after download."
+    },
+    {
+      "id": "PA-011",
+      "control_id": "G-07",
+      "environment": "aws us-east-2 sandbox",
+      "timestamp_utc": "2026-12-07T13:58:00Z",
+      "command": "aws-drill.yml cleanup step",
+      "expected": "no fixture left",
+      "observed": "residual fixtures: 0",
+      "status": "PASS",
+      "limitations": "Checks this run's fixtures only."
     }
   ]
 }

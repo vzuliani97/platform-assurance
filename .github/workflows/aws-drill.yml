@@ -160,6 +160,9 @@ jobs:
           print("### AWS drill (sandbox account, region " + os.environ["AWS_REGION"] + ")")
           if s := load("reports/security.json"):
               print(f"- posture scan: {s['summary']}")
+              for r in s["results"]:
+                  if r["status"] in ("FAIL", "UNKNOWN"):
+                      print(f"  - {r['status']} {r['control']}: {r['reason']}")
           for stage in ("before", "drifted", "restored"):
               if d := load(f"reports/drift-{stage}.json"):
                   enc = [r for r in d["results"] if r["control"] == "S3-ENCRYPTION"]
