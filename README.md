@@ -87,4 +87,4 @@ Use a read-only role for `security` and `resources` (AWS `SecurityAudit` plus `V
 - [ADR 0001](docs/adr/0001-unknown-is-not-pass.md): errors are UNKNOWN, never PASS.
 - [ADR 0002](docs/adr/0002-trusted-manifest-before-restore.md): verify against a trusted manifest before restoring.
 
-AI-assisted implementation (Claude); reviewed and run by the author. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
