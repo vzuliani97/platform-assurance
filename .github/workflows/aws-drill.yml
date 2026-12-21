@@ -45,7 +45,7 @@ jobs:
           sudo apt-get install -y -qq postgresql-client
           ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
       - run: pip install --require-hashes -r requirements/dev.txt
-      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: ${{ secrets.AWS_ASSURANCE_ROLE_ARN }} # a secret so the log masks the account ID in it
           role-session-name: platform-assurance-${{ github.run_id }}
